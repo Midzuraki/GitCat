@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from pathlib import Path
 
-from gitcat import __version__
+from gitcat import __version__, installer
 from gitcat.core.detector import detect
 from gitcat.core.explain import explain, format_text
 from gitcat.core.git import GitError, GitNotFoundError, NotARepoError, get_state
+from gitcat.core.registry import Registry, Selection
+from gitcat.server import AgentServer
 
 EXIT_OK, EXIT_PROBLEMS, EXIT_FAILED = 0, 1, 2
 
@@ -35,6 +38,14 @@ def _build_parser() -> argparse.ArgumentParser:
         "--push-output", metavar="ТЕКСТ",
         help="вывод упавшего git push; «-» читает его из stdin "
              "(пример: git push 2>&1 | python -m gitcat check . --push-output -)")
+
+    serve = sub.add_parser(
+        "serve", help="запустить локального агента: он следит за папкой терминала (нужен хук)")
+    serve.add_argument("--repo", metavar="ПУТЬ",
+                       help="закрепить репозиторий вручную (как «выбрать репозиторий» в меню)")
+
+    hooks = sub.add_parser("hooks", help="подключить или отключить хук терминала")
+    hooks.add_argument("action", choices=["install", "uninstall"])
     return parser
 
 
@@ -70,9 +81,73 @@ def cmd_check(path: str, push_output: str | None) -> int:
     return EXIT_PROBLEMS
 
 
+_LABELS = {"error": "[ОШИБКА]", "warning": "[ВНИМАНИЕ]", "info": "[i]"}
+
+
+def _show_active(sel: Selection) -> None:
+    try:
+        state = get_state(sel.root)
+    except GitError as exc:
+        print(f"-> {sel.root}: не удалось прочитать состояние ({exc})")
+        return
+    print(f"-> Слежу за: {sel.root} (ветка: {state.branch or 'detached HEAD'}, источник: {sel.source})")
+    for problem in detect(state):
+        print(f"   {_LABELS[problem.severity]} {explain(problem).title}")
+
+
+def cmd_serve(repo: str | None) -> int:
+    registry = Registry()
+    if repo and registry.update("manual", repo) is None:
+        print(f"{repo} не находится внутри git-репозитория.", file=sys.stderr)
+        return EXIT_FAILED
+
+    server = AgentServer(registry)
+    try:
+        server.start()
+    except OSError as exc:
+        print(f"Не удалось запустить сервер: {exc}", file=sys.stderr)
+        return EXIT_FAILED
+
+    print(f"Агент запущен (127.0.0.1:{server.port}). Откройте НОВЫЙ терминал и перейдите "
+          "в папку репозитория.\nCtrl+C: выход.\n")
+    last = None
+    try:
+        while True:
+            sel = registry.active()
+            if sel and sel.root != last:
+                last = sel.root
+                _show_active(sel)
+            time.sleep(0.3)
+    except KeyboardInterrupt:
+        print("\nОстановлено.")
+    finally:
+        server.stop()
+    return EXIT_OK
+
+
+def cmd_hooks(action: str) -> int:
+    report = installer.install() if action == "install" else installer.uninstall()
+    if not report.outcomes:
+        print("Не найдено ни одной подходящей оболочки (bash, zsh, PowerShell).")
+        return EXIT_FAILED
+    done = "подключено" if action == "install" else "убрано"
+    for out in report.outcomes:
+        state = done if out.changed else ("уже было подключено" if action == "install" else "нечего убирать")
+        print(f"[{out.target.label}] {state}: {out.target.profile}")
+    for warning in report.warnings:
+        print(f"\nВНИМАНИЕ: {warning}")
+    if action == "install":
+        print("\nОткройте новый терминал, чтобы хук заработал.")
+    return EXIT_OK
+
+
 def main(argv: list[str] | None = None) -> int:
     _force_utf8()
     args = _build_parser().parse_args(argv)
     if args.command == "check":
         return cmd_check(args.path, args.push_output)
+    if args.command == "serve":
+        return cmd_serve(args.repo)
+    if args.command == "hooks":
+        return cmd_hooks(args.action)
     return EXIT_FAILED

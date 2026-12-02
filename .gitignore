@@ -1,15 +1,9 @@
 .venv/
 venv/
-env/
 __pycache__/
 *.py[cod]
 *.egg-info/
-.eggs/
 .pytest_cache/
-.coverage
-htmlcov/
-.mypy_cache/
-.ruff_cache/
 build/
 dist/
 *.spec
@@ -17,4 +11,3 @@ dist/
 .vscode/
 .DS_Store
 Thumbs.db
-desktop.ini
