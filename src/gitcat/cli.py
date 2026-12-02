@@ -1,5 +1,3 @@
-"""Консольный запуск: python -m gitcat check [путь] [--push-output ТЕКСТ|-]."""
-
 from __future__ import annotations
 
 import argparse
@@ -13,9 +11,8 @@ from gitcat.core.git import GitError, GitNotFoundError, NotARepoError, get_state
 
 EXIT_OK, EXIT_PROBLEMS, EXIT_FAILED = 0, 1, 2
 
-
+#для винды что бы не падала кодировка
 def _force_utf8() -> None:
-    """На Windows консоль может быть не в UTF-8: без этого русский текст ломается."""
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8")

@@ -1,5 +1,3 @@
-"""Объяснения: шаблоны из knowledge/*.yaml + подстановка данных репозитория."""
-
 from __future__ import annotations
 
 import textwrap
@@ -24,14 +22,13 @@ class Step:
 class Explanation:
     id: str
     title: str
-    what: str      # что случилось
-    why: str       # почему так
-    fix: list      # list[Step]: как чинить
-    prevent: str   # как не повторять
+    what: str
+    why: str
+    fix: list
+    prevent: str
 
 
 def _sub(text: str, ctx: dict) -> str:
-    # safe_substitute: неизвестные $слова остаются как есть и ничего не ломают
     return Template(str(text)).safe_substitute(ctx).strip()
 
 
@@ -63,7 +60,6 @@ def explain(problem: Problem) -> Explanation:
 
 
 def _wrap(text: str, indent: str = "  ", width: int = 78) -> str:
-    """Переносит строки по ширине; пункты «- ...» и команды оставляет как есть."""
     out = []
     for line in text.split("\n"):
         stripped = line.strip()

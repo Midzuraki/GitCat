@@ -1,5 +1,3 @@
-"""Запуск git и разбор состояния репозитория."""
-
 from __future__ import annotations
 
 import os
@@ -33,7 +31,6 @@ class GitResult:
 
 
 def run_git(args: list[str], cwd: str | Path, timeout: float = 15.0) -> GitResult:
-    """Запускает git с английскими сообщениями и UTF-8 (чтобы вывод был стабильным)."""
     if shutil.which("git") is None:
         raise GitNotFoundError(
             "Git не найден. Установите его (https://git-scm.com) и перезапустите программу."
@@ -46,7 +43,7 @@ def run_git(args: list[str], cwd: str | Path, timeout: float = 15.0) -> GitResul
 
     kwargs: dict = {}
     if os.name == "nt":
-        kwargs["creationflags"] = 0x08000000  # CREATE_NO_WINDOW: без мигающего окна
+        kwargs["creationflags"] = 0x08000000
 
     try:
         proc = subprocess.run(
@@ -59,7 +56,7 @@ def run_git(args: list[str], cwd: str | Path, timeout: float = 15.0) -> GitResul
         )
     except subprocess.TimeoutExpired as exc:
         raise GitError(f"git {' '.join(args)} завис дольше {timeout} с") from exc
-    except FileNotFoundError as exc:  # папка cwd не существует
+    except FileNotFoundError as exc:
         raise GitError(f"Папка не найдена: {cwd}") from exc
 
     return GitResult(
@@ -70,7 +67,6 @@ def run_git(args: list[str], cwd: str | Path, timeout: float = 15.0) -> GitResul
 
 
 def find_repo_root(path: str | Path) -> Path | None:
-    """Корень репозитория, в котором лежит папка, или None, если это не репозиторий."""
     path = Path(path)
     if path.is_file():
         path = path.parent
@@ -82,12 +78,11 @@ def find_repo_root(path: str | Path) -> Path | None:
 
 @dataclass
 class RepoState:
-    """Снимок состояния репозитория на момент вызова."""
 
     root: Path
-    branch: str | None = None          # None, если detached HEAD
+    branch: str | None = None          # None если detached HEAD
     detached: bool = False
-    head_oid: str | None = None        # None, если коммитов ещё нет
+    head_oid: str | None = None        # None если коммитов ещё нет
     upstream: str | None = None        # например "origin/main"
     ahead: int = 0
     behind: int = 0
@@ -109,7 +104,6 @@ class RepoState:
 
 
 def _parse_status(text: str, state: RepoState) -> None:
-    """Разбор `git status --porcelain=v2 --branch`."""
     for line in text.splitlines():
         if line.startswith("# branch.oid "):
             oid = line.split(" ", 2)[2]
@@ -143,7 +137,6 @@ def _classify(xy: str, path: str, state: RepoState) -> None:
 
 
 def get_state(path: str | Path) -> RepoState:
-    """Собирает состояние репозитория. Бросает NotARepoError, если это не репозиторий."""
     root = find_repo_root(path)
     if root is None:
         raise NotARepoError(f"{path} не является git-репозиторием")
@@ -158,7 +151,6 @@ def get_state(path: str | Path) -> RepoState:
     if remotes.ok:
         state.remotes = remotes.stdout.split()
 
-    # `git config` возвращает код 1, если значение не задано, это нормально
     state.user_name = run_git(["config", "user.name"], cwd=root).stdout.strip()
     state.user_email = run_git(["config", "user.email"], cwd=root).stdout.strip()
 
