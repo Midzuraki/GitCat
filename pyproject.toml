@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gitcat"
-version = "0.2.0"
+version = "0.3.0"
 description = "Котик-помощник по git: находит типовые ошибки и объясняет, как их чинить"
 requires-python = ">=3.9"
 dependencies = ["PyYAML>=6.0"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
+gui = ["PySide6>=6.5"]
 
 [project.scripts]
 gitcat = "gitcat.cli:main"
@@ -19,4 +20,4 @@ gitcat = "gitcat.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-gitcat = ["knowledge/*.yaml", "hooks/*.sh", "hooks/*.ps1"]
+gitcat = ["knowledge/*.yaml", "hooks/*.sh", "hooks/*.ps1", "assets/*.png"]

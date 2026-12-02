@@ -21,7 +21,7 @@ def wait_for(cond, timeout=5.0):
 class ServerTests(GitTestCase):
     def setUp(self):
         super().setUp()
-        os.environ["GITCAT_HOME"] = str(self.tmp / "data")
+        os.environ["GITCAT_HOME"] = str(self.tmp / "data")   # откатится вместе с остальным окружением
         self.registry = Registry()
         self.server = AgentServer(self.registry)
         self.server.start()
@@ -80,6 +80,7 @@ class ServerTests(GitTestCase):
         self.assertIsNone(self.registry.active())
 
     def test_foreign_host_header_is_forbidden(self):
+        # защита от DNS rebinding: запрос «с чужого сайта» приходит с чужим Host
         repo = str(self.make_repo()).encode()
         self.assertEqual(self.request("POST", "/cwd", repo, host="evil.example.com")[0], 403)
         self.assertIsNone(self.registry.active())

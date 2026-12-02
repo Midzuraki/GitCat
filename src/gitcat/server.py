@@ -18,7 +18,7 @@ class _Handler(BaseHTTPRequestHandler):
     timeout = 5
     server_version = "gitcat"
 
-    def log_message(self, format, *args):
+    def log_message(self, format, *args):  # noqa: A002 - не засоряем терминал студента
         pass
 
     def _send(self, code: int, payload: dict | None = None) -> None:
@@ -38,7 +38,7 @@ class _Handler(BaseHTTPRequestHandler):
         token = self.headers.get("X-Gitcat-Token", "")
         return secrets.compare_digest(token.encode(), self.server.token.encode())
 
-    def do_POST(self) -> None:
+    def do_POST(self) -> None:  # noqa: N802
         if not self._authorized():
             return self._send(403, {"error": "forbidden"})
         source = ROUTES.get(urlsplit(self.path).path)
@@ -60,7 +60,7 @@ class _Handler(BaseHTTPRequestHandler):
                 self.server.hits += 1
         self._send(200, {"repo": str(root) if root else None})
 
-    def do_GET(self) -> None:
+    def do_GET(self) -> None:  # noqa: N802
         if not self._authorized():
             return self._send(403, {"error": "forbidden"})
         if urlsplit(self.path).path != "/active":
@@ -77,7 +77,7 @@ class _HttpServer(ThreadingHTTPServer):
         super().__init__(address, _Handler)
         self.registry = registry
         self.token = token
-        self.hits = 0
+        self.hits = 0                      # сколько запросов приняли (для тестов и отладки)
         self.hits_lock = threading.Lock()
 
 
@@ -114,6 +114,7 @@ class AgentServer:
     def __exit__(self, *exc) -> None:
         self.stop()
 
+    # файл «порт токен»: хуки читают его при каждом приглашении терминала
     def _write_info(self) -> None:
         path = info_file()
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -125,7 +126,7 @@ class AgentServer:
     def _remove_info(self) -> None:
         path = info_file()
         try:
-            if path.read_text(encoding="utf-8") == self._info_text:
+            if path.read_text(encoding="utf-8") == self._info_text:  # не трогаем чужой запуск
                 path.unlink()
         except OSError:
             pass

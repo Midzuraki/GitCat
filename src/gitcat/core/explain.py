@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import textwrap
 from dataclasses import dataclass
 from importlib import resources
@@ -90,3 +91,43 @@ def format_text(problem: Problem, exp: Explanation) -> str:
         parts.append("")
     parts += ["Как не повторять:", _wrap(exp.prevent)]
     return "\n".join(parts)
+
+
+_SEVERITY_COLOR = {"error": "#c0392b", "warning": "#b9770e", "info": "#2471a3"}
+
+
+def _html_text(text: str) -> str:
+    """Строки -> абзацы, строки «- ...» -> маркированный список (с экранированием HTML)."""
+    out, in_list = [], False
+    for line in text.split("\n"):
+        stripped = line.strip()
+        if stripped.startswith("- "):
+            if not in_list:
+                out.append("<ul>")
+                in_list = True
+            out.append(f"<li>{html.escape(stripped[2:])}</li>")
+            continue
+        if in_list:
+            out.append("</ul>")
+            in_list = False
+        if stripped:
+            out.append(f"<p>{html.escape(stripped)}</p>")
+    if in_list:
+        out.append("</ul>")
+    return "".join(out)
+
+
+def format_html(problem: Problem, exp: Explanation) -> str:
+    """То же объяснение для окна с форматированным текстом (Qt rich text)."""
+    color = _SEVERITY_COLOR[problem.severity]
+    parts = [f'<h3 style="color:{color}">{html.escape(exp.title)}</h3>',
+             "<h4>Что случилось</h4>", _html_text(exp.what),
+             "<h4>Почему так</h4>", _html_text(exp.why)]
+    if exp.fix:
+        parts.append("<h4>Как чинить</h4><ol>")
+        for step in exp.fix:
+            parts.append(f"<li><code>{html.escape(step.cmd)}</code><br>"
+                         f"<i>{html.escape(step.does)}</i></li>")
+        parts.append("</ol>")
+    parts += ["<h4>Как не повторять</h4>", _html_text(exp.prevent)]
+    return "".join(parts)

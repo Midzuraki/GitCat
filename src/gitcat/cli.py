@@ -1,5 +1,3 @@
-"""Консольный запуск: python -m gitcat check [путь] [--push-output ТЕКСТ|-]."""
-
 from __future__ import annotations
 
 import argparse
@@ -18,7 +16,6 @@ EXIT_OK, EXIT_PROBLEMS, EXIT_FAILED = 0, 1, 2
 
 
 def _force_utf8() -> None:
-    """На Windows консоль может быть не в UTF-8: без этого русский текст ломается."""
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8")
@@ -43,6 +40,8 @@ def _build_parser() -> argparse.ArgumentParser:
         "serve", help="запустить локального агента: он следит за папкой терминала (нужен хук)")
     serve.add_argument("--repo", metavar="ПУТЬ",
                        help="закрепить репозиторий вручную (как «выбрать репозиторий» в меню)")
+
+    sub.add_parser("tray", help="запустить котика в трее (нужен PySide6: pip install -e \".[gui]\")")
 
     hooks = sub.add_parser("hooks", help="подключить или отключить хук терминала")
     hooks.add_argument("action", choices=["install", "uninstall"])
@@ -125,6 +124,17 @@ def cmd_serve(repo: str | None) -> int:
     return EXIT_OK
 
 
+def cmd_tray() -> int:
+    try:
+        from gitcat.ui.app import run
+    except ModuleNotFoundError as exc:
+        if not (exc.name or "").startswith("PySide6"):
+            raise
+        print("Для интерфейса нужен PySide6. Установите: pip install -e \".[gui]\"", file=sys.stderr)
+        return EXIT_FAILED
+    return run()
+
+
 def cmd_hooks(action: str) -> int:
     report = installer.install() if action == "install" else installer.uninstall()
     if not report.outcomes:
@@ -148,6 +158,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_check(args.path, args.push_output)
     if args.command == "serve":
         return cmd_serve(args.repo)
+    if args.command == "tray":
+        return cmd_tray()
     if args.command == "hooks":
         return cmd_hooks(args.action)
     return EXIT_FAILED

@@ -36,7 +36,6 @@ class Report:
     warnings: list = field(default_factory=list)
 
 
-
 def _read_text(path: Path) -> str:
     if not path.exists():
         return ""

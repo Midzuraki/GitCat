@@ -21,13 +21,13 @@ class InstallerTests(GitTestCase):
         report = installer.install([self.target])
         self.assertTrue(report.outcomes[0].changed)
         text = self.rc.read_text(encoding="utf-8")
-        self.assertTrue(text.startswith(BASHRC))
+        self.assertTrue(text.startswith(BASHRC))                 # чужие строки не тронуты
         self.assertEqual(text.count(START), 1)
         self.assertTrue((hooks_dir() / "gitcat.sh").exists())
         self.assertTrue((hooks_dir() / "gitcat.ps1").exists())
         self.assertTrue(self.rc.with_name(".bashrc.gitcat-backup").exists())
 
-        self.assertFalse(installer.install([self.target]).outcomes[0].changed)
+        self.assertFalse(installer.install([self.target]).outcomes[0].changed)   # повторно: без изменений
         self.assertEqual(self.rc.read_text(encoding="utf-8").count(START), 1)
 
         installer.uninstall([self.target])
@@ -62,7 +62,7 @@ class InstallerTests(GitTestCase):
         os.environ["LOCALAPPDATA"] = str(local)
         block = make_block("ps", local / "gitcat" / "hooks" / "gitcat.ps1")
         self.assertIn("$env:LOCALAPPDATA", block)
-        self.assertNotIn(str(local), block)
+        self.assertNotIn(str(local), block)                      # в профиле только ASCII-ссылка
 
     def test_ps_block_escapes_single_quotes_in_custom_path(self):
         block = make_block("ps", Path("/odd'dir/gitcat.ps1"))
@@ -76,6 +76,6 @@ class InstallerTests(GitTestCase):
         crlf = self.tmp / "crlf.ps1"
         crlf.write_bytes(b"Write-Host hi\r\n")
         installer.apply_block(crlf, "ps", self.tmp / "hooks" / "gitcat.ps1")
-        self.assertNotIn(b"\n", crlf.read_bytes().replace(b"\r\n", b""))
+        self.assertNotIn(b"\n", crlf.read_bytes().replace(b"\r\n", b""))   # нет «голых» LF
         installer.strip_block(crlf)
         self.assertEqual(crlf.read_bytes(), b"Write-Host hi\r\n")

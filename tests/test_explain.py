@@ -2,7 +2,7 @@ import unittest
 from importlib import resources
 
 from gitcat.core.detector import Problem
-from gitcat.core.explain import explain, format_text, load_template
+from gitcat.core.explain import explain, format_html, format_text, load_template
 
 EXPECTED_IDS = {
     "uncommitted_changes", "non_fast_forward", "no_upstream", "no_commits", "wrong_branch_name",
@@ -42,3 +42,19 @@ class ExplainTests(unittest.TestCase):
         for header in ("Что случилось:", "Почему так:", "Как чинить:", "Как не повторять:"):
             self.assertIn(header, text)
         self.assertIn("abc1234", text)
+
+    def test_html_escapes_user_data_and_renders_lists(self):
+        problem = Problem("merge_conflict", "error", {"files": "  - a<b>.txt\n  - c&d.txt"})
+        out = format_html(problem, explain(problem))
+        self.assertIn("a&lt;b&gt;.txt", out)
+        self.assertIn("c&amp;d.txt", out)
+        self.assertNotIn("<b>.txt", out)
+        self.assertIn("<ul>", out)
+        self.assertIn("<ol>", out)
+
+    def test_every_template_renders_to_html(self):
+        for pid in EXPECTED_IDS:
+            with self.subTest(pid=pid):
+                problem = Problem(pid, "warning", {})
+                out = format_html(problem, explain(problem))
+                self.assertIn("<h4>Как чинить</h4>", out)

@@ -5,6 +5,7 @@ from pathlib import Path
 
 
 def data_dir() -> Path:
+    """Папка данных агента. Переменная GITCAT_HOME переопределяет её (нужно для тестов)."""
     override = os.environ.get("GITCAT_HOME")
     if override:
         return Path(override)
@@ -16,6 +17,7 @@ def data_dir() -> Path:
 
 
 def info_file() -> Path:
+    """Файл «порт токен»: по нему хуки находят запущенного агента."""
     return data_dir() / "server.info"
 
 

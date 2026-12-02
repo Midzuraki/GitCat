@@ -1,3 +1,9 @@
+"""Реестр источников: откуда агент узнаёт, какой репозиторий сейчас активен.
+
+Приоритет: ручной выбор > плагин IDE > терминал. Каждый источник помнит последний
+присланный репозиторий. Если терминал зашёл в папку без git, прежний выбор остаётся.
+"""
+
 from __future__ import annotations
 
 import os
@@ -23,6 +29,7 @@ class Selection:
 
 
 def normalize_path(path: str) -> str:
+    """Git Bash на Windows присылает /c/Users/..., а нам нужен C:/Users/..."""
     if os.name == "nt":
         m = _MSYS_PATH.match(path)
         if m:
@@ -31,6 +38,7 @@ def normalize_path(path: str) -> str:
 
 
 def resolve_repo(path: str | Path) -> Path | None:
+    """Папка (или файл) -> корень репозитория, либо None, если это не репозиторий."""
     path = Path(normalize_path(str(path)))
     if not path.exists():
         return None
@@ -41,6 +49,7 @@ def resolve_repo(path: str | Path) -> Path | None:
 
 
 class Registry:
+    """Потокобезопасный: сервер пишет из своего потока, интерфейс читает из своего."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -48,6 +57,7 @@ class Registry:
         self._recent: list[Path] = []
 
     def update(self, source: str, path: str | Path) -> Path | None:
+        """Запоминает репозиторий для источника. Возвращает его корень или None."""
         if source not in PRIORITY:
             raise ValueError(f"неизвестный источник: {source}")
         root = resolve_repo(path)
@@ -62,6 +72,7 @@ class Registry:
         return root
 
     def clear(self, source: str) -> None:
+        """Например, clear('manual') возвращает режим «Авто»."""
         with self._lock:
             self._by_source.pop(source, None)
 

@@ -29,7 +29,7 @@ class RegistryTests(GitTestCase):
         reg = Registry()
         reg.update("manual", a)
         reg.update("ide_plugin", b)
-        reg.update("terminal", c)
+        reg.update("terminal", c)          # терминал свежее, но приоритет ниже
         self.assertEqual(reg.active().source, "manual")
         reg.clear("manual")                # режим «Авто»
         self.assertEqual(reg.active().source, "ide_plugin")
@@ -45,7 +45,7 @@ class RegistryTests(GitTestCase):
         reg = Registry()
         for r in repos:
             reg.update("terminal", r)
-        reg.update("terminal", repos[-2])
+        reg.update("terminal", repos[-2])  # повторный заход: переезжает наверх, без дублей
         recent = reg.recent()
         self.assertEqual(len(recent), MAX_RECENT)
         self.assertEqual(len(set(recent)), MAX_RECENT)

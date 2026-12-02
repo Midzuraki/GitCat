@@ -1,3 +1,7 @@
+# gitcat terminal hook for bash and zsh (sourced from your shell profile).
+# Tells the local gitcat agent which folder the terminal is in. Sends nothing else.
+# If the agent is not running, this does nothing and prints nothing.
+
 if [ -n "$GITCAT_HOME" ]; then
   __gitcat_base="$GITCAT_HOME"
 elif [ "$OS" = "Windows_NT" ] && [ -n "$LOCALAPPDATA" ]; then
@@ -15,15 +19,17 @@ __gitcat_report() {
   read -r port token < "$info"
   [ -n "$port" ] && [ -n "$token" ] || return 0
 
+  # send only when the folder (or the agent) changed
   key="$PWD $port $token"
   [ "$key" = "$__gitcat_key" ] && return 0
   __gitcat_key="$key"
 
   dir="$PWD"
   if [ "$OS" = "Windows_NT" ]; then
-    dir="$(pwd -W 2>/dev/null || echo "$PWD")"
+    dir="$(pwd -W 2>/dev/null || echo "$PWD")"   # Git Bash: C:/... instead of /c/...
   fi
 
+  # in the background, with a short timeout, so the prompt never waits
   ( printf '%s' "$dir" | curl -s -m 2 --noproxy '*' -o /dev/null -X POST \
       -H "X-Gitcat-Token: $token" --data-binary @- \
       "http://127.0.0.1:$port/cwd" >/dev/null 2>&1 & )

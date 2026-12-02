@@ -1,3 +1,7 @@
+# gitcat terminal hook for PowerShell (dot-sourced from your profile).
+# Tells the local gitcat agent which folder the terminal is in. Sends nothing else.
+# If the agent is not running, this does nothing and prints nothing.
+
 if (-not (Get-Variable -Scope Global -Name __gitcat_prompt -ErrorAction SilentlyContinue)) {
     $global:__gitcat_key = ''
     $global:__gitcat_prompt = $function:prompt
@@ -17,11 +21,13 @@ if (-not (Get-Variable -Scope Global -Name __gitcat_prompt -ErrorAction Silently
             $parts = (Get-Content -LiteralPath $info -TotalCount 1) -split ' '
             if ($parts.Count -lt 2) { return }
 
+            # send only when the folder (or the agent) changed
             $dir = $PWD.ProviderPath
             $key = "$dir $($parts[0]) $($parts[1])"
             if ($key -eq $global:__gitcat_key) { return }
             $global:__gitcat_key = $key
 
+            # asynchronous upload: the prompt never waits for the agent
             $bytes = [System.Text.Encoding]::UTF8.GetBytes($dir)
             $wc = New-Object System.Net.WebClient
             $wc.Proxy = $null
