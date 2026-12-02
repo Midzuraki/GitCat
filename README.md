@@ -6,9 +6,8 @@
 ## Запуск
 
 ```bash
-pip install -e .            # ставит PyYAML и команду gitcat
-gitcat check .             # проверить репозиторий в текущей папке
-# или без установки: PYTHONPATH=src python -m gitcat check .
+pip install -e
+gitcat check            # проверить репозиторий в текущей папке
 ```
 
 Разбор упавшего `git push` (текст ошибки передаётся через stdin):
@@ -22,7 +21,7 @@ git push 2>&1 | gitcat check . --push-output -
 ## Тесты
 
 ```bash
-python -m unittest discover -s tests -t .     # или: pytest
+python -m unittest discover -v -s tests -t
 ```
 
 Тесты создают настоящие временные репозитории (с изолированной настройкой git) и
