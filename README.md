@@ -56,7 +56,7 @@ gitcat tray               # запускает агента и котика (л�
 ## Тесты
 
 ```bash
-python -m unittest discover -s tests -t .     # или: pytest
+python -m unittest discover -v -s tests -t
 ```
 
 Тесты создают настоящие временные репозитории (с изолированной настройкой git) и
