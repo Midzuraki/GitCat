@@ -1,0 +1,20 @@
+id: no_remote
+title: "Git не знает, куда отправлять: адрес GitHub не настроен или неверен"
+what: >-
+  Git сообщил, что remote не найден («does not appear to be a git repository» или
+  «No configured push destination»). Сейчас настроено: $remotes.
+why: >-
+  Remote - это записанный в репозитории адрес на GitHub под коротким именем (обычно origin).
+  Если его нет или в нём опечатка, git не понимает, куда отправлять коммиты.
+fix:
+  - cmd: git remote -v
+    does: показывает имена и адреса remote'ов
+  - cmd: git remote add origin https://github.com/ВАШ_ЛОГИН/ВАШ_РЕПОЗИТОРИЙ.git
+    does: добавляет адрес под именем origin (подставьте свои логин и репозиторий)
+  - cmd: git remote set-url origin https://github.com/ВАШ_ЛОГИН/ВАШ_РЕПОЗИТОРИЙ.git
+    does: если origin уже есть, но адрес неверный, исправляет его
+  - cmd: git push -u origin $branch
+    does: отправляет ветку и запоминает связь
+prevent: >-
+  Клонируйте репозиторий командой git clone: тогда remote origin настроится сам. Адрес
+  можно скопировать с зелёной кнопки Code на странице репозитория.

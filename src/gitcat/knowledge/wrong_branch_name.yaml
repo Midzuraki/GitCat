@@ -1,0 +1,17 @@
+id: wrong_branch_name
+title: "Вы отправляете ветку, которой нет в вашем репозитории"
+what: >-
+  Git ответил «src refspec $refspec does not match any», хотя коммиты у вас есть.
+why: >-
+  Коммиты лежат в другой ветке: сейчас вы на $branch, а отправить просите $refspec. Часто так
+  бывает из-за старого имени master вместо main или из-за опечатки.
+fix:
+  - cmd: git branch
+    does: показывает все ваши ветки, текущая отмечена звёздочкой
+  - cmd: git push -u $remote $branch
+    does: отправляет ту ветку, которая у вас есть
+  - cmd: git branch -M main
+    does: если нужно, переименовывает текущую ветку в main (потом снова git push -u $remote main)
+prevent: >-
+  Не вводите имя ветки по памяти: посмотрите git branch. Чтобы новые репозитории сразу
+  создавались с main, выполните git config --global init.defaultBranch main.

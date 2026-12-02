@@ -1,0 +1,13 @@
+id: no_upstream
+title: "Ветка не связана с веткой на GitHub"
+what: >-
+  Git написал «The current branch $branch has no upstream branch».
+why: >-
+  Ваша локальная ветка $branch создана только у вас. Git не знает, в какую ветку на GitHub её
+  отправлять, поэтому просит один раз указать это явно.
+fix:
+  - cmd: git push -u $remote $branch
+    does: создаёт ветку $branch на GitHub и запоминает связь (-u). Дальше хватит просто git push
+prevent: >-
+  Связь нужна только при первой отправке новой ветки. После git push -u команды git push и
+  git pull работают без аргументов.
