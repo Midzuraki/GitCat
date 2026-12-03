@@ -1,3 +1,5 @@
+"""Где агент хранит свои файлы (одинаково понимают и Python, и скрипты хуков)."""
+
 from __future__ import annotations
 
 import os

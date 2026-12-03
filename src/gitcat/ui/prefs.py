@@ -1,3 +1,5 @@
+"""Мелкие настройки интерфейса (положение котика, показывать ли его). Ошибки хранилища не критичны."""
+
 from __future__ import annotations
 
 from PySide6.QtCore import QSettings
@@ -10,6 +12,13 @@ def _settings() -> QSettings:
 def get_int(key: str, default: int) -> int:
     try:
         return int(_settings().value(key, default))
+    except Exception:  # noqa: BLE001
+        return default
+
+
+def get_str(key: str, default: str) -> str:
+    try:
+        return str(_settings().value(key, default))
     except Exception:  # noqa: BLE001
         return default
 

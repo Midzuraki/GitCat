@@ -1,3 +1,5 @@
+"""Где разместить котика на панели задач (без Qt, чтобы это можно было проверять тестами)."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass

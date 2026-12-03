@@ -44,7 +44,7 @@ class TrayApp(QObject):
         self.icons = load_icons()
         self._notified_key = None
 
-        self.window = MainWindow(self, self.icons["ok"])
+        self.window = MainWindow(self, self.icons["ok"], prefs.get_str("ui/theme", "light"))
         self.pet = PetWidget(self)           # котик, лежащий на панели задач
         self.pet_enabled = show_pet and prefs.get_bool("pet/visible", True)
         self.tray = QSystemTrayIcon(self.icons["idle"], self)
@@ -150,8 +150,12 @@ class TrayApp(QObject):
             self.toggle_window()
 
     def _rebuild_repo_menu(self) -> None:
-        self.repo_menu.clear()
-        auto = self.repo_menu.addAction("Авто (по терминалу)")
+        self.fill_repo_menu(self.repo_menu)
+
+    def fill_repo_menu(self, menu) -> None:
+        """Меню «Репозиторий» (в трее и в шапке окна): авто, недавние, выбор папки."""
+        menu.clear()
+        auto = menu.addAction("Авто (по терминалу)")
         auto.setCheckable(True)
         auto.setChecked(not self.is_manual())
         auto.triggered.connect(self.set_auto)
@@ -159,16 +163,16 @@ class TrayApp(QObject):
         sel = self.registry.active()
         recent = self.registry.recent()
         if recent:
-            self.repo_menu.addSeparator()
+            menu.addSeparator()
         for path in recent:
-            action = self.repo_menu.addAction(path.name or str(path))
+            action = menu.addAction(path.name or str(path))
             action.setToolTip(str(path))
             action.setCheckable(True)
             action.setChecked(bool(sel and self.is_manual() and sel.root == path))
             action.triggered.connect(lambda checked=False, p=path: self._pick_recent(p))
 
-        self.repo_menu.addSeparator()
-        self.repo_menu.addAction("Выбрать папку…").triggered.connect(self.choose_repo)
+        menu.addSeparator()
+        menu.addAction("Выбрать папку…").triggered.connect(self.choose_repo)
 
     @Slot(object)
     def on_status(self, status: Status) -> None:
