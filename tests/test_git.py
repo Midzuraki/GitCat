@@ -24,10 +24,10 @@ class GitStateTests(GitTestCase):
     def test_file_states(self):
         repo = self.make_repo()
         self.commit_file(repo, "tracked.txt", "1\n")
-        (repo / "tracked.txt").write_text("2\n")           # изменён, не добавлен
-        (repo / "new.txt").write_text("n\n")               # untracked
+        (repo / "tracked.txt").write_text("2\n")
+        (repo / "new.txt").write_text("n\n")
         (repo / "staged.txt").write_text("s\n")
-        self.git(repo, "add", "staged.txt")                # staged
+        self.git(repo, "add", "staged.txt")
         state = get_state(repo)
         self.assertEqual(state.modified, ["tracked.txt"])
         self.assertEqual(state.untracked, ["new.txt"])

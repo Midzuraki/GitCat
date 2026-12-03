@@ -1,5 +1,3 @@
-"""Общие помощники для тестов: настоящие временные репозитории и настоящий git."""
-
 from __future__ import annotations
 
 import os
@@ -11,8 +9,6 @@ from unittest import mock
 
 
 class GitTestCase(unittest.TestCase):
-    """Каждый тест живёт в своей временной папке с изолированной настройкой git
-    (без чужих глобальных user.name/email), чтобы результат не зависел от машины."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -35,7 +31,6 @@ class GitTestCase(unittest.TestCase):
                     "GIT_COMMITTER_EMAIL", "EMAIL", "GIT_DIR", "GIT_WORK_TREE"):
             os.environ.pop(var, None)
 
-    # ----- git -----
 
     def git(self, cwd: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
         env = dict(os.environ, LC_ALL="C")
@@ -46,11 +41,9 @@ class GitTestCase(unittest.TestCase):
         return proc
 
     def push(self, cwd: Path, *args: str) -> str:
-        """Запускает настоящий git push и возвращает его вывод (как увидит студент)."""
         proc = self.git(cwd, "push", *args, check=False)
         return proc.stdout + proc.stderr
 
-    # ----- репозитории -----
 
     def set_identity(self, repo: Path) -> None:
         self.git(repo, "config", "user.name", "Student")
@@ -82,7 +75,6 @@ class GitTestCase(unittest.TestCase):
         return repo
 
     def make_synced_pair(self) -> tuple[Path, Path]:
-        """Удалённый репозиторий + клон `alice`, в котором всё отправлено и связано."""
         origin = self.make_origin()
         alice = self.clone(origin, "alice")
         self.commit_file(alice, "README.md", "hello\n", "init")
