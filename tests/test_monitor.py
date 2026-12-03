@@ -101,3 +101,63 @@ class MonitorTests(GitTestCase):
         self.assertTrue(wait_for(lambda: any(e.level == "ok" for e in self.events)))
         self.git(alice, "checkout", "--detach")
         self.assertTrue(wait_for(lambda: self.events[-1].level == "warning"))
+
+
+class MonitorFetchTests(GitTestCase):
+    def setUp(self):
+        super().setUp()
+        self.registry = Registry()
+        self.events = []
+
+    def start(self, **kw):
+        m = Monitor(self.registry, self.events.append, interval=0.0, poll=0.05, **kw)
+        m.start()
+        self.addCleanup(m.stop)
+        return m
+
+    def test_fetch_is_off_by_default(self):
+        _, alice = self.make_synced_pair()
+        self.registry.update("terminal", alice)
+        m = Monitor(self.registry, self.events.append, interval=0.0)
+        m.tick()
+        self.assertIsNone(self.events[-1].fetched_at)
+
+    def test_background_fetch_finds_remote_commits(self):
+        origin, alice = self.make_synced_pair()
+        bob = self.clone(origin, "bob")
+        self.commit_file(bob, "b.txt")
+        self.git(bob, "push")
+        self.registry.update("terminal", alice)
+        self.start(fetch_interval=1000)
+        ok = wait_for(lambda: self.events and [p.id for p in self.events[-1].problems] == ["behind_remote"])
+        self.assertTrue(ok, [(e.level, [p.id for p in e.problems]) for e in self.events])
+        self.assertIsNotNone(self.events[-1].fetched_at)
+        self.assertIsNone(self.events[-1].fetch_error)
+
+    def test_fetch_now_picks_up_new_remote_commits(self):
+        origin, alice = self.make_synced_pair()
+        self.registry.update("terminal", alice)
+        m = self.start(fetch_interval=1000)                   # автопроверка редкая
+        self.assertTrue(wait_for(lambda: any(e.fetched_at for e in self.events)))
+        bob = self.clone(origin, "bob")
+        self.commit_file(bob, "b.txt")
+        self.git(bob, "push")
+        m.fetch_now()                                         # но кнопка проверяет сразу
+        self.assertTrue(wait_for(lambda: self.events[-1].state.behind == 1))
+
+    def test_fetch_error_is_reported_in_status(self):
+        repo = self.make_repo()
+        self.commit_file(repo, "a.txt")
+        self.git(repo, "remote", "add", "origin", str(self.tmp / "no-such-remote.git"))
+        self.registry.update("terminal", repo)
+        self.start(fetch_interval=1000)
+        self.assertTrue(wait_for(lambda: any(e.fetch_error for e in self.events)))
+        self.assertEqual(self.events[-1].level, "ok")         # проблема сети не делает репозиторий «больным»
+
+    def test_repo_without_remote_is_not_fetched(self):
+        repo = self.make_repo()
+        self.registry.update("terminal", repo)
+        m = self.start(fetch_interval=0.1)
+        m.fetch_now()
+        self.assertTrue(wait_for(lambda: self.events))
+        self.assertIsNone(self.events[-1].fetched_at)

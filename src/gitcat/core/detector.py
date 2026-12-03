@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-from gitcat.core.git import RepoState
+from gitcat.core.git import RepoState, remote_for
 
 SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
 
@@ -46,11 +46,15 @@ def _has(text: str, *needles: str) -> bool:
 
 
 def _remote(state: RepoState) -> str:
-    if state.upstream and "/" in state.upstream:
-        return state.upstream.split("/", 1)[0]
-    if "origin" in state.remotes:
-        return "origin"
-    return state.remotes[0] if state.remotes else "origin"
+    return remote_for(state) or "origin"
+
+
+def _dirty_note(state: RepoState) -> str:
+    if not state.has_uncommitted:
+        return ""
+    return ("У вас есть незакоммиченные изменения. Если git pull откажется их затирать, сначала "
+            "сохраните их коммитом (git add -A, затем git commit) или временно уберите командой "
+            "git stash (вернуть: git stash pop).")
 
 
 def _branch(state: RepoState) -> str:
@@ -80,6 +84,8 @@ def uncommitted_changes(state: RepoState, out: str) -> Problem | None:
 
 @rule
 def non_fast_forward(state: RepoState, out: str) -> Problem | None:
+    if state.behind > 0:
+        return None          # о расхождении уже говорят правила по состоянию (diverged / behind_remote)
     if _has(out, "rejected") and _has(out, "fetch first", "non-fast-forward"):
         return Problem("non_fast_forward", "error", {
             "branch": _branch(state),
@@ -154,12 +160,42 @@ def no_identity(state: RepoState, out: str) -> Problem | None:
 @rule
 def merge_conflict(state: RepoState, out: str) -> Problem | None:
     if state.conflicted:
-        return Problem("merge_conflict", "error", {"files": _bullets(state.conflicted)})
+        pid = "rebase_conflict" if state.operation == "rebase" else "merge_conflict"
+        return Problem(pid, "error", {"files": _bullets(state.conflicted)})
+    return None
+
+
+@rule
+def diverged(state: RepoState, out: str) -> Problem | None:
+    """И у вас, и на GitHub есть коммиты, которых нет у другой стороны."""
+    if state.ahead > 0 and state.behind > 0:
+        return Problem("diverged", "error", {
+            "ahead": str(state.ahead), "behind": str(state.behind),
+            "branch": _branch(state), "remote": _remote(state), "dirty_note": _dirty_note(state)})
+    return None
+
+
+@rule
+def behind_remote(state: RepoState, out: str) -> Problem | None:
+    """На GitHub есть новые коммиты, а у вас своих новых нет: достаточно git pull."""
+    if state.behind > 0 and state.ahead == 0:
+        return Problem("behind_remote", "warning", {
+            "behind": str(state.behind), "branch": _branch(state), "remote": _remote(state),
+            "dirty_note": _dirty_note(state)})
+    return None
+
+
+@rule
+def upstream_gone(state: RepoState, out: str) -> Problem | None:
+    """Ветка связана с удалённой, которой больше нет (например, удалили после слияния PR)."""
+    if state.upstream and not state.ab_known and not state.detached:
+        return Problem("upstream_gone", "warning", {
+            "branch": _branch(state), "upstream": state.upstream, "remote": _remote(state)})
     return None
 
 
 @rule
 def detached_head(state: RepoState, out: str) -> Problem | None:
-    if state.detached:
+    if state.detached and state.operation is None:   # при rebase HEAD «оторван» штатно
         return Problem("detached_head", "warning", {"commit": (state.head_oid or "")[:7]})
     return None

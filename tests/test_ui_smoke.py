@@ -12,6 +12,9 @@ try:
 except ImportError:
     HAVE_QT = False
 
+# заглушка Qt (при разработке без PySide6) помечает себя, и тесты, которым нужен настоящий Qt, пропускаются
+IS_STUB = HAVE_QT and bool(getattr(QApplication, "_is_stub", False))
+
 from gitcat.core.monitor import check_repo
 from gitcat.core.registry import Registry
 from tests.helpers import GitTestCase
@@ -21,7 +24,15 @@ from tests.helpers import GitTestCase
 class UiSmokeTests(GitTestCase):
     def setUp(self):
         super().setUp()
+        from gitcat.ui import prefs
         from gitcat.ui.app import TrayApp
+        # тесты не должны читать и менять настоящие настройки пользователя
+        for name, patch in (("get_int", lambda key, default: default),
+                            ("get_bool", lambda key, default: default),
+                            ("set_value", lambda key, value: None)):
+            patcher = mock.patch.object(prefs, name, patch)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.qapp = QApplication.instance() or QApplication([])
         self.registry = Registry()
         self.ui = TrayApp(self.registry)
@@ -65,3 +76,44 @@ class UiSmokeTests(GitTestCase):
         self.registry.update("terminal", repo)
         self.ui._rebuild_repo_menu()
         self.assertTrue(self.ui.repo_menu.actions())
+
+    def test_header_shows_github_check_state(self):
+        import time
+        from dataclasses import replace
+        _, alice = self.make_synced_pair()
+        status = check_repo(alice)
+        self.ui.on_status(status)
+        self.assertIn("ещё не проверялся", self.ui.window.header.text())
+        self.ui.on_status(replace(status, fetched_at=time.time()))
+        self.assertIn("проверен только что", self.ui.window.header.text())
+        self.ui.on_status(replace(status, fetched_at=time.time(), fetch_error="нет сети"))
+        self.assertIn("не удалось проверить (нет сети)", self.ui.window.header.text())
+
+    def test_pet_pose_follows_status(self):
+        from pathlib import Path
+        from gitcat.core.monitor import Status
+        _, alice = self.make_synced_pair()
+        self.ui.on_status(Status())
+        self.assertEqual(self.ui.pet.pose, "sleep")
+        self.ui.on_status(check_repo(alice))
+        self.assertEqual(self.ui.pet.pose, "sleep")
+        self.git(alice, "checkout", "--detach")
+        self.ui.on_status(check_repo(alice))
+        self.assertEqual(self.ui.pet.pose, "alert")
+        self.ui.on_status(Status(repo=Path("x"), error="boom"))
+        self.assertEqual(self.ui.pet.pose, "meow")
+
+    def test_pet_can_be_switched_off_from_menu(self):
+        self.assertTrue(self.ui.pet_enabled)
+        self.ui.set_pet_visible(False)
+        self.assertFalse(self.ui.pet_enabled)
+
+    @unittest.skipIf(IS_STUB, "нужен настоящий Qt")
+    def test_pet_lies_on_the_taskbar_edge(self):
+        from PySide6.QtGui import QGuiApplication
+        screen = QGuiApplication.primaryScreen()
+        work = screen.availableGeometry()
+        for level in ("idle", "warning", "error"):                    # у поз разная высота
+            self.ui.pet.set_level(level)
+            self.assertEqual(self.ui.pet.y() + self.ui.pet.height(), work.y() + work.height())
+            self.assertGreaterEqual(self.ui.pet.x(), screen.geometry().x())

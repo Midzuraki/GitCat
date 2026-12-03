@@ -8,7 +8,8 @@ from pathlib import Path
 from gitcat import __version__, installer
 from gitcat.core.detector import detect
 from gitcat.core.explain import explain, format_text
-from gitcat.core.git import GitError, GitNotFoundError, NotARepoError, get_state
+from gitcat.core.git import (GitError, GitNotFoundError, NotARepoError, fetch_remote, get_state,
+                             remote_for)
 from gitcat.core.registry import Registry, Selection
 from gitcat.server import AgentServer
 
@@ -16,6 +17,7 @@ EXIT_OK, EXIT_PROBLEMS, EXIT_FAILED = 0, 1, 2
 
 
 def _force_utf8() -> None:
+    """На Windows консоль может быть не в UTF-8: без этого русский текст ломается."""
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8")
@@ -31,6 +33,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
     check = sub.add_parser("check", help="проверить репозиторий и объяснить найденные проблемы")
     check.add_argument("path", nargs="?", default=".", help="папка внутри репозитория (по умолчанию текущая)")
+    check.add_argument("--fetch", action="store_true",
+                       help="сначала обновить сведения о GitHub (git fetch), чтобы увидеть расхождения")
     check.add_argument(
         "--push-output", metavar="ТЕКСТ",
         help="вывод упавшего git push; «-» читает его из stdin "
@@ -41,14 +45,18 @@ def _build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--repo", metavar="ПУТЬ",
                        help="закрепить репозиторий вручную (как «выбрать репозиторий» в меню)")
 
-    sub.add_parser("tray", help="запустить котика в трее (нужен PySide6: pip install -e \".[gui]\")")
+    tray = sub.add_parser("tray", help="запустить котика в трее (нужен PySide6: pip install -e \".[gui]\")")
+    tray.add_argument("--no-fetch", action="store_true",
+                      help="не обращаться к GitHub в фоне (по умолчанию раз в 5 минут делается git fetch)")
+    tray.add_argument("--no-pet", action="store_true",
+                      help="не показывать котика на панели задач (останется только значок в трее)")
 
     hooks = sub.add_parser("hooks", help="подключить или отключить хук терминала")
     hooks.add_argument("action", choices=["install", "uninstall"])
     return parser
 
 
-def cmd_check(path: str, push_output: str | None) -> int:
+def cmd_check(path: str, push_output: str | None, fetch: bool = False) -> int:
     if push_output == "-":
         push_output = sys.stdin.read()
 
@@ -64,6 +72,16 @@ def cmd_check(path: str, push_output: str | None) -> int:
     except GitError as exc:
         print(f"Не удалось запустить git: {exc}", file=sys.stderr)
         return EXIT_FAILED
+
+    if fetch:
+        remote = remote_for(state)
+        if remote is None:
+            print("Адрес GitHub (remote) не настроен, обновлять нечего.", file=sys.stderr)
+        else:
+            res = fetch_remote(state.root, remote)
+            if not res.ok:
+                print(f"Не удалось обновить сведения о GitHub: {res.stderr.strip()}", file=sys.stderr)
+            state = get_state(path)
 
     problems = detect(state, push_output or "")
     where = f"{state.root} (ветка: {state.branch or 'detached HEAD'})"
@@ -124,7 +142,7 @@ def cmd_serve(repo: str | None) -> int:
     return EXIT_OK
 
 
-def cmd_tray() -> int:
+def cmd_tray(no_fetch: bool = False, no_pet: bool = False) -> int:
     try:
         from gitcat.ui.app import run
     except ModuleNotFoundError as exc:
@@ -132,7 +150,7 @@ def cmd_tray() -> int:
             raise
         print("Для интерфейса нужен PySide6. Установите: pip install -e \".[gui]\"", file=sys.stderr)
         return EXIT_FAILED
-    return run()
+    return run(fetch=not no_fetch, pet=not no_pet)
 
 
 def cmd_hooks(action: str) -> int:
@@ -155,11 +173,11 @@ def main(argv: list[str] | None = None) -> int:
     _force_utf8()
     args = _build_parser().parse_args(argv)
     if args.command == "check":
-        return cmd_check(args.path, args.push_output)
+        return cmd_check(args.path, args.push_output, args.fetch)
     if args.command == "serve":
         return cmd_serve(args.repo)
     if args.command == "tray":
-        return cmd_tray()
+        return cmd_tray(args.no_fetch, args.no_pet)
     if args.command == "hooks":
         return cmd_hooks(args.action)
     return EXIT_FAILED

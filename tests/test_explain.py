@@ -7,6 +7,7 @@ from gitcat.core.explain import explain, format_html, format_text, load_template
 EXPECTED_IDS = {
     "uncommitted_changes", "non_fast_forward", "no_upstream", "no_commits", "wrong_branch_name",
     "no_remote", "no_identity", "merge_conflict", "detached_head", "auth_failed", "repo_not_found",
+    "behind_remote", "diverged", "upstream_gone", "rebase_conflict",
 }
 
 

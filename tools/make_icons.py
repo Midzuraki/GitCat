@@ -1,3 +1,9 @@
+"""Рисует иконки котика для трея (запуск: python tools/make_icons.py, нужен Pillow).
+
+Рисуем сами, чтобы не зависеть от чужих логотипов и их правил использования.
+Состояния: idle (агент ждёт репозиторий), ok (спит), warn (насторожился), error (мяукает).
+"""
+
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageEnhance

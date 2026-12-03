@@ -13,6 +13,8 @@ from gitcat.core.explain import explain
 from gitcat.core.monitor import Monitor, Status
 from gitcat.core.registry import Registry
 from gitcat.server import AgentServer
+from gitcat.ui import prefs
+from gitcat.ui.pet import PetWidget
 from gitcat.ui.window import MainWindow
 
 _ICON_FOR_LEVEL = {"idle": "idle", "ok": "ok", "warning": "warn", "error": "error"}
@@ -35,13 +37,16 @@ class TrayApp(QObject):
     # Монитор работает в своём потоке: через сигнал статус безопасно попадает в поток интерфейса
     status_changed = Signal(object)
 
-    def __init__(self, registry: Registry):
+    def __init__(self, registry: Registry, fetch_interval: float | None = 300.0, show_pet: bool = True):
         super().__init__()
         self.registry = registry
+        self.fetch_enabled = fetch_interval is not None
         self.icons = load_icons()
         self._notified_key = None
 
         self.window = MainWindow(self, self.icons["ok"])
+        self.pet = PetWidget(self)           # котик, лежащий на панели задач
+        self.pet_enabled = show_pet and prefs.get_bool("pet/visible", True)
         self.tray = QSystemTrayIcon(self.icons["idle"], self)
         self.tray.setToolTip("GitCat: жду репозиторий")
         self.tray.activated.connect(self._on_activated)
@@ -53,6 +58,11 @@ class TrayApp(QObject):
         menu.addAction(open_action)
         self.repo_menu = menu.addMenu("Репозиторий")
         self.repo_menu.aboutToShow.connect(self._rebuild_repo_menu)
+        pet_action = QAction("Котик на панели задач", menu)
+        pet_action.setCheckable(True)
+        pet_action.setChecked(self.pet_enabled)
+        pet_action.toggled.connect(self.set_pet_visible)
+        menu.addAction(pet_action)
         menu.addSeparator()
         quit_action = QAction("Выход", menu)
         quit_action.triggered.connect(QApplication.quit)
@@ -61,7 +71,7 @@ class TrayApp(QObject):
         self._menu = menu  # держим ссылку, иначе Python удалит меню
 
         self.status_changed.connect(self.on_status)
-        self.monitor = Monitor(registry, self.status_changed.emit)
+        self.monitor = Monitor(registry, self.status_changed.emit, fetch_interval=fetch_interval)
 
     # ----- жизненный цикл -----
 
@@ -72,10 +82,14 @@ class TrayApp(QObject):
             print("Системный трей недоступен (в GNOME нужно расширение AppIndicator). "
                   "Показываю обычное окно.", file=sys.stderr)
             self.window.show()
+        self.pet.set_level("idle")
+        if self.pet_enabled:
+            self.pet.show()
         self.monitor.start()
 
     def stop(self) -> None:
         self.monitor.stop()
+        self.pet.hide()
         self.tray.hide()
 
     # ----- действия -----
@@ -83,6 +97,23 @@ class TrayApp(QObject):
     def is_manual(self) -> bool:
         sel = self.registry.active()
         return bool(sel and sel.source == "manual")
+
+    def toggle_window(self) -> None:
+        if self.window.isVisible():
+            self.window.hide()
+        else:
+            self.show_window()
+
+    def popup_menu(self, global_pos) -> None:
+        self._menu.popup(global_pos)
+
+    def set_pet_visible(self, visible: bool) -> None:
+        self.pet_enabled = bool(visible)
+        prefs.set_value("pet/visible", self.pet_enabled)
+        if self.pet_enabled:
+            self.pet.show()
+        else:
+            self.pet.hide()
 
     def show_window(self) -> None:
         self.window.show()
@@ -104,6 +135,9 @@ class TrayApp(QObject):
         self.registry.clear("manual")
         self.monitor.refresh()
 
+    def fetch_now(self) -> None:
+        self.monitor.fetch_now()
+
     def _pick_recent(self, path) -> None:
         self.registry.update("manual", path)
         self.monitor.refresh()
@@ -113,10 +147,7 @@ class TrayApp(QObject):
     def _on_activated(self, reason) -> None:
         if reason in (QSystemTrayIcon.ActivationReason.Trigger,
                       QSystemTrayIcon.ActivationReason.DoubleClick):
-            if self.window.isVisible():
-                self.window.hide()
-            else:
-                self.show_window()
+            self.toggle_window()
 
     def _rebuild_repo_menu(self) -> None:
         self.repo_menu.clear()
@@ -143,7 +174,10 @@ class TrayApp(QObject):
     def on_status(self, status: Status) -> None:
         self.tray.setIcon(self.icons[_ICON_FOR_LEVEL[status.level]])
         repo = f" ({status.repo.name})" if status.repo else ""
-        self.tray.setToolTip(f"GitCat: {_SUMMARY[status.level]}{repo}")
+        tip = f"GitCat: {_SUMMARY[status.level]}{repo}"
+        self.tray.setToolTip(tip)
+        self.pet.setToolTip(tip)
+        self.pet.set_level(status.level)
         self.window.show_status(status)
         self._notify(status)
 
@@ -164,7 +198,7 @@ class TrayApp(QObject):
         self.tray.showMessage(f"GitCat: {status.repo.name}", text, icon, 8000)
 
 
-def run() -> int:
+def run(fetch: bool = True, pet: bool = True) -> int:
     app = QApplication(sys.argv[:1])
     app.setApplicationName("GitCat")
     app.setQuitOnLastWindowClosed(False)   # закрытие окна не завершает программу, котик остаётся в трее
@@ -177,7 +211,7 @@ def run() -> int:
         print(f"Не удалось запустить локальный сервер: {exc}", file=sys.stderr)
         return 2
 
-    tray_app = TrayApp(registry)
+    tray_app = TrayApp(registry, fetch_interval=300.0 if fetch else None, show_pet=pet)
     tray_app.start()
     try:
         return app.exec()

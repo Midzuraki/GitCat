@@ -19,8 +19,8 @@ _BLOCK_RE = re.compile(rf"\r?\n?{re.escape(START)}.*?{re.escape(END)}[ \t]*\r?\n
 
 @dataclass(frozen=True)
 class Target:
-    kind: str
-    profile: Path
+    kind: str       # "sh" (bash/zsh) или "ps" (PowerShell)
+    profile: Path   # файл профиля оболочки
     label: str
 
 
@@ -32,13 +32,16 @@ class Outcome:
 
 @dataclass
 class Report:
-    outcomes: list = field(default_factory=list)
-    warnings: list = field(default_factory=list)
+    outcomes: list = field(default_factory=list)   # list[Outcome]
+    warnings: list = field(default_factory=list)   # list[str]
 
+
+# ---------- работа с текстом профиля ----------
 
 def _read_text(path: Path) -> str:
     if not path.exists():
         return ""
+    # surrogateescape: байты, которые не UTF-8, возвращаются в файл без искажений
     return path.read_bytes().decode("utf-8", errors="surrogateescape")
 
 
@@ -49,7 +52,7 @@ def _write_text(path: Path, text: str) -> None:
 
 def make_block(kind: str, hook_path: Path) -> str:
     if kind == "sh":
-        quoted = shlex.quote(hook_path.as_posix())
+        quoted = shlex.quote(hook_path.as_posix())  # C:/... понимает и Git Bash
         body = f"[ -f {quoted} ] && . {quoted}"
     else:
         local = os.environ.get("LOCALAPPDATA", "")
@@ -58,6 +61,7 @@ def make_block(kind: str, hook_path: Path) -> str:
         except ValueError:
             rel = None
         if rel is not None:
+            # путь без нелатинских символов: PowerShell 5.1 читает профиль без BOM как ANSI
             ref = f"Join-Path $env:LOCALAPPDATA '{str(rel).replace(chr(39), chr(39) * 2)}'"
         else:
             ref = "'" + str(hook_path).replace("'", "''") + "'"
@@ -68,12 +72,13 @@ def make_block(kind: str, hook_path: Path) -> str:
 
 
 def set_block(text: str, block: str) -> str:
+    """Вставляет блок в конец текста (или обновляет уже существующий)."""
     nl = "\r\n" if "\r\n" in text else "\n"
     text = remove_block(text)
     if text and not text.endswith(("\n", "\r")):
         text += nl
     if text:
-        text += nl
+        text += nl                      # пустая строка перед блоком
     return text + block.replace("\n", nl) + nl
 
 
@@ -82,10 +87,11 @@ def remove_block(text: str) -> str:
 
 
 def apply_block(profile: Path, kind: str, hook_path: Path) -> bool:
+    """Добавляет блок в профиль. True, если файл изменился."""
     old = _read_text(profile)
     new = set_block(old, make_block(kind, hook_path))
     if kind == "ps" and not old:
-        new = "\ufeff" + new
+        new = "\ufeff" + new            # новый профиль PowerShell пишем с BOM
     if new == old:
         return False
     backup = profile.with_name(profile.name + ".gitcat-backup")
@@ -96,6 +102,7 @@ def apply_block(profile: Path, kind: str, hook_path: Path) -> bool:
 
 
 def strip_block(profile: Path) -> bool:
+    """Убирает блок из профиля. True, если файл изменился."""
     if not profile.exists():
         return False
     old = _read_text(profile)
@@ -106,8 +113,10 @@ def strip_block(profile: Path) -> bool:
     return True
 
 
+# ---------- поиск оболочек ----------
 
 def _powershell_profiles() -> tuple[list, list]:
+    """Профили Windows PowerShell 5.1 и PowerShell 7 (если установлены) + предупреждения."""
     targets, warnings, seen = [], [], set()
     for exe, label in (("powershell", "PowerShell"), ("pwsh", "PowerShell 7")):
         if not shutil.which(exe):
@@ -137,13 +146,17 @@ def find_targets() -> tuple[list, list]:
     home = Path.home()
     targets: list[Target] = []
     for name, rc in (("bash", home / ".bashrc"), ("zsh", home / ".zshrc")):
+        # на Windows bash.exe может быть переходником WSL: создаём профиль только если он уже есть
         if rc.exists() or (os.name != "nt" and shutil.which(name)):
             targets.append(Target("sh", rc, name))
     ps_targets, warnings = _powershell_profiles()
     return targets + ps_targets, warnings
 
 
+# ---------- установка и удаление ----------
+
 def copy_hooks() -> dict:
+    """Копирует скрипты хуков в папку данных агента (оттуда их читают профили)."""
     dest = hooks_dir()
     dest.mkdir(parents=True, exist_ok=True)
     paths = {}
