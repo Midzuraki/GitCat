@@ -1,9 +1,11 @@
-"""Консольный запуск: check, serve, hooks (python -m gitcat --help)."""
+"""Консольный запуск: check, serve, daemon, tray, hooks (python -m gitcat --help)."""
 
 from __future__ import annotations
 
 import argparse
+import signal
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -46,6 +48,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "serve", help="запустить локального агента: он следит за папкой терминала (нужен хук)")
     serve.add_argument("--repo", metavar="ПУТЬ",
                        help="закрепить репозиторий вручную (как «выбрать репозиторий» в меню)")
+
+    daemon = sub.add_parser(
+        "daemon", help="тихий фоновый запуск локального агента без UI и вывода в консоль (для плагинов IDE)")
+    daemon.add_argument("--repo", metavar="ПУТЬ",
+                        help="закрепить репозиторий при старте")
 
     tray = sub.add_parser("tray", help="запустить котика в трее (нужен PySide6: pip install -e \".[gui]\")")
     tray.add_argument("--no-fetch", action="store_true",
@@ -144,6 +151,37 @@ def cmd_serve(repo: str | None) -> int:
     return EXIT_OK
 
 
+def cmd_daemon(repo: str | None) -> int:
+    """Тихий фоновый режим без UI и консольного вывода (для запуска из плагина IDE)."""
+    registry = Registry()
+    if repo:
+        registry.update("ide_plugin", repo)
+
+    server = AgentServer(registry)
+    try:
+        server.start()
+    except OSError:
+        return EXIT_FAILED
+
+    stop_event = threading.Event()
+
+    def _handle_stop(*_: object) -> None:
+        stop_event.set()
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            signal.signal(sig, _handle_stop)
+        except (ValueError, OSError):
+            pass
+
+    try:
+        while not stop_event.is_set():
+            stop_event.wait(timeout=1.0)
+    finally:
+        server.stop()
+    return EXIT_OK
+
+
 def cmd_tray(no_fetch: bool = False, no_pet: bool = False) -> int:
     try:
         from gitcat.ui.app import run
@@ -178,6 +216,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_check(args.path, args.push_output, args.fetch)
     if args.command == "serve":
         return cmd_serve(args.repo)
+    if args.command == "daemon":
+        return cmd_daemon(args.repo)
     if args.command == "tray":
         return cmd_tray(args.no_fetch, args.no_pet)
     if args.command == "hooks":
