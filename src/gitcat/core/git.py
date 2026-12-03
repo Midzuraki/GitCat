@@ -1,5 +1,3 @@
-"""Запуск git и разбор состояния репозитория."""
-
 from __future__ import annotations
 
 import os
@@ -50,7 +48,7 @@ def run_git(args: list[str], cwd: str | Path, timeout: float = 15.0,
 
     kwargs: dict = {}
     if os.name == "nt":
-        kwargs["creationflags"] = 0x08000000  # CREATE_NO_WINDOW: без мигающего окна
+        kwargs["creationflags"] = 0x08000000
 
     try:
         proc = subprocess.run(
@@ -63,7 +61,7 @@ def run_git(args: list[str], cwd: str | Path, timeout: float = 15.0,
         )
     except subprocess.TimeoutExpired as exc:
         raise GitError(f"git {' '.join(args)} завис дольше {timeout} с") from exc
-    except FileNotFoundError as exc:  # папка cwd не существует
+    except FileNotFoundError as exc:
         raise GitError(f"Папка не найдена: {cwd}") from exc
 
     return GitResult(
@@ -74,7 +72,6 @@ def run_git(args: list[str], cwd: str | Path, timeout: float = 15.0,
 
 
 def find_repo_root(path: str | Path) -> Path | None:
-    """Корень репозитория, в котором лежит папка, или None, если это не репозиторий."""
     path = Path(path)
     if path.is_file():
         path = path.parent
@@ -86,12 +83,11 @@ def find_repo_root(path: str | Path) -> Path | None:
 
 @dataclass
 class RepoState:
-    """Снимок состояния репозитория на момент вызова."""
 
     root: Path
-    branch: str | None = None          # None, если detached HEAD
+    branch: str | None = None          # None если detached HEAD
     detached: bool = False
-    head_oid: str | None = None        # None, если коммитов ещё нет
+    head_oid: str | None = None        # None если коммитов ещё нет
     upstream: str | None = None        # например "origin/main"
     ahead: int = 0
     behind: int = 0
@@ -115,7 +111,6 @@ class RepoState:
 
 
 def _parse_status(text: str, state: RepoState) -> None:
-    """Разбор `git status --porcelain=v2 --branch`."""
     for line in text.splitlines():
         if line.startswith("# branch.oid "):
             oid = line.split(" ", 2)[2]
@@ -184,7 +179,6 @@ def fetch_remote(root: Path, remote: str, timeout: float = 20.0) -> GitResult:
 
 
 def get_state(path: str | Path) -> RepoState:
-    """Собирает состояние репозитория. Бросает NotARepoError, если это не репозиторий."""
     root = find_repo_root(path)
     if root is None:
         raise NotARepoError(f"{path} не является git-репозиторием")

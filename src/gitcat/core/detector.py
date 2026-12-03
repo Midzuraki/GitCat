@@ -1,10 +1,3 @@
-"""Правила: состояние репозитория (+ текст ошибки git push) -> список проблем.
-
-Каждое правило получает снимок состояния и (необязательно) вывод команды git.
-Текст ошибки используется для первичного определения, а состояние репозитория
-подтверждает причину: тексты git меняются между версиями, состояние надёжнее.
-"""
-
 from __future__ import annotations
 
 import re
@@ -18,8 +11,8 @@ SEVERITY_ORDER = {"error": 0, "warning": 1, "info": 2}
 
 @dataclass(frozen=True)
 class Problem:
-    id: str                      # совпадает с именем файла в knowledge/
-    severity: str                # error | warning | info
+    id: str
+    severity: str
     context: dict = field(default_factory=dict)  # значения для подстановки в объяснение
 
 
@@ -33,12 +26,9 @@ def rule(fn: Rule) -> Rule:
 
 
 def detect(state: RepoState, push_output: str = "") -> list[Problem]:
-    """Возвращает найденные проблемы, сначала самые серьёзные."""
     found = [p for r in RULES if (p := r(state, push_output or ""))]
     return sorted(found, key=lambda p: SEVERITY_ORDER[p.severity])
 
-
-# ---------- вспомогательное ----------
 
 def _has(text: str, *needles: str) -> bool:
     low = text.lower()
@@ -68,11 +58,9 @@ def _bullets(paths: list[str], limit: int = 8) -> str:
     return "\n".join(shown)
 
 
-# ---------- правила, зависящие от текста push ----------
 
 @rule
 def uncommitted_changes(state: RepoState, out: str) -> Problem | None:
-    """«Everything up-to-date», хотя в папке есть файлы без коммита."""
     if not _has(out, "everything up-to-date") or not state.has_uncommitted:
         return None
     files = state.untracked + state.modified + [f for f in state.staged if f not in state.modified]
@@ -106,7 +94,6 @@ def no_upstream(state: RepoState, out: str) -> Problem | None:
 
 @rule
 def src_refspec(state: RepoState, out: str) -> Problem | None:
-    """«src refspec X does not match any»: либо нет коммитов, либо такой ветки нет."""
     m = re.search(r"src refspec (\S+) does not match any", out, re.IGNORECASE)
     if not m:
         return None
@@ -142,7 +129,6 @@ def repo_not_found(state: RepoState, out: str) -> Problem | None:
     return None
 
 
-# ---------- правила по состоянию ----------
 
 @rule
 def no_identity(state: RepoState, out: str) -> Problem | None:

@@ -1,5 +1,3 @@
-"""Каждый тест воспроизводит ошибку настоящим git и проверяет, что её находят."""
-
 from gitcat.core.detector import detect
 from gitcat.core.git import get_state
 from tests.helpers import GitTestCase
