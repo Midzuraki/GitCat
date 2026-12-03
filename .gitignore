@@ -11,3 +11,7 @@ dist/
 .vscode/
 .DS_Store
 Thumbs.db
+src/gitcat/assets/*
+!src/gitcat/assets/pet_alert.png
+!src/gitcat/assets/pet_meow.png
+!src/gitcat/assets/pet_sleep.png
