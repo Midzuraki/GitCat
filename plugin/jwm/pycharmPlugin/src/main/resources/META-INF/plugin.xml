@@ -1,0 +1,17 @@
+<idea-plugin>
+    <id>ru.gitcat.plugin</id>
+    <name>GitCat</name>
+    <vendor>GitCat</vendor>
+    <description>Котик-помощник по Git прямо в PyCharm: отслеживает ошибки и подсказывает решения.</description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>Git4Idea</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <postStartupActivity implementation="ru.gitcat.plugin.GitCatStartupActivity"/>
+        <toolWindow id="GitCat"
+                    secondary="true"
+                    anchor="right"
+                    factoryClass="ru.gitcat.plugin.GitCatToolWindow"/>
+    </extensions>
+</idea-plugin>
