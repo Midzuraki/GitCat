@@ -138,3 +138,73 @@ class DetectorTests(GitTestCase):
         (repo / "a.txt").write_text("x\n")
         self.git(repo, "add", "a.txt")
         self.git(repo, "-c", "user.name=T", "-c", "user.email=t@e.x", "commit", "-m", "c")
+
+
+class RemoteDivergenceTests(GitTestCase):
+    check = DetectorTests.check
+    """Расхождение с GitHub: второй «студент» (bob) отправляет коммиты, а alice смотрит."""
+
+    def pair_with_bob_pushed(self):
+        origin, alice = self.make_synced_pair()
+        bob = self.clone(origin, "bob")
+        self.commit_file(bob, "b.txt", msg="от bob")
+        self.git(bob, "push")
+        return origin, alice, bob
+
+    def test_nothing_is_known_until_fetch(self):
+        _, alice, _ = self.pair_with_bob_pushed()
+        self.assertEqual(self.check(alice), [])          # о чужих коммитах git ещё не знает
+
+    def test_behind_remote(self):
+        _, alice, _ = self.pair_with_bob_pushed()
+        self.git(alice, "fetch")
+        problems = self.check(alice)
+        self.assertEqual(ids(problems), {"behind_remote"})
+        self.assertEqual(problems[0].severity, "warning")
+        self.assertEqual(problems[0].context["behind"], "1")
+
+    def test_diverged(self):
+        _, alice, _ = self.pair_with_bob_pushed()
+        self.commit_file(alice, "a.txt", msg="от alice")
+        self.git(alice, "fetch")
+        problems = self.check(alice)
+        self.assertEqual(ids(problems), {"diverged"})
+        self.assertEqual(problems[0].severity, "error")
+        self.assertEqual((problems[0].context["ahead"], problems[0].context["behind"]), ("1", "1"))
+
+    def test_diverged_is_not_duplicated_by_push_error_text(self):
+        _, alice, _ = self.pair_with_bob_pushed()
+        self.commit_file(alice, "a.txt")
+        self.git(alice, "fetch")
+        out = self.push(alice)
+        self.assertIn("rejected", out)
+        self.assertEqual(ids(self.check(alice, out)), {"diverged"})
+
+    def test_dirty_note_when_behind_with_uncommitted_files(self):
+        _, alice, _ = self.pair_with_bob_pushed()
+        self.git(alice, "fetch")
+        self.assertEqual(self.check(alice)[0].context["dirty_note"], "")
+        (alice / "draft.txt").write_text("x\n")
+        self.assertIn("git stash", self.check(alice)[0].context["dirty_note"])
+
+    def test_upstream_branch_deleted_on_remote(self):
+        _, alice = self.make_synced_pair()
+        self.git(alice, "switch", "-c", "feature")
+        self.commit_file(alice, "f.txt")
+        self.git(alice, "push", "-u", "origin", "feature")
+        self.assertEqual(self.check(alice), [])
+        self.git(alice, "push", "origin", "--delete", "feature")
+        self.git(alice, "fetch", "--prune")
+        problems = self.check(alice)
+        self.assertEqual(ids(problems), {"upstream_gone"})
+        self.assertEqual(problems[0].context["branch"], "feature")
+
+    def test_rebase_conflict_is_not_called_merge_or_detached(self):
+        repo = self.make_repo()
+        self.commit_file(repo, "f.txt", "a\n")
+        self.git(repo, "switch", "-c", "other")
+        self.commit_file(repo, "f.txt", "b\n")
+        self.git(repo, "switch", "main")
+        self.commit_file(repo, "f.txt", "c\n")
+        self.git(repo, "rebase", "other", check=False)
+        self.assertEqual(ids(self.check(repo)), {"rebase_conflict"})

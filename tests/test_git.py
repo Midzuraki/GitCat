@@ -1,4 +1,4 @@
-from gitcat.core.git import NotARepoError, find_repo_root, get_state
+from gitcat.core.git import NotARepoError, fetch_remote, find_repo_root, get_state, remote_for
 from tests.helpers import GitTestCase
 
 
@@ -62,3 +62,50 @@ class GitStateTests(GitTestCase):
         self.set_identity(repo)
         state = get_state(repo)
         self.assertEqual((state.user_name, state.user_email), ("Student", "student@example.com"))
+
+    def test_ab_known_only_with_existing_upstream(self):
+        repo = self.make_repo()
+        self.commit_file(repo, "a.txt")
+        self.assertFalse(get_state(repo).ab_known)
+        _, alice = self.make_synced_pair()
+        self.assertTrue(get_state(alice).ab_known)
+
+    def test_unfinished_operation_is_detected(self):
+        repo = self.make_repo()
+        self.assertIsNone(get_state(repo).operation)
+        self.commit_file(repo, "f.txt", "a\n")
+        self.git(repo, "switch", "-c", "other")
+        self.commit_file(repo, "f.txt", "b\n")
+        self.git(repo, "switch", "main")
+        self.commit_file(repo, "f.txt", "c\n")
+        self.git(repo, "merge", "other", check=False)
+        self.assertEqual(get_state(repo).operation, "merge")
+        self.git(repo, "merge", "--abort")
+        self.git(repo, "rebase", "other", check=False)
+        self.assertEqual(get_state(repo).operation, "rebase")
+
+    def test_fetch_makes_remote_commits_visible_without_touching_files(self):
+        origin, alice = self.make_synced_pair()
+        bob = self.clone(origin, "bob")
+        self.commit_file(bob, "b.txt")
+        self.git(bob, "push")
+        (alice / "draft.txt").write_text("мой черновик\n", encoding="utf-8")
+        self.assertEqual(get_state(alice).behind, 0)
+        res = fetch_remote(alice, "origin")
+        self.assertTrue(res.ok, res.stderr)
+        state = get_state(alice)
+        self.assertEqual(state.behind, 1)
+        self.assertFalse((alice / "b.txt").exists())                      # рабочие файлы не тронуты
+        self.assertEqual((alice / "draft.txt").read_text(encoding="utf-8"), "мой черновик\n")
+
+    def test_fetch_failure_is_reported_not_raised(self):
+        repo = self.make_repo()
+        self.git(repo, "remote", "add", "origin", str(self.tmp / "no-such-remote.git"))
+        res = fetch_remote(repo, "origin")
+        self.assertFalse(res.ok)
+        self.assertTrue(res.stderr.strip())
+
+    def test_remote_for(self):
+        _, alice = self.make_synced_pair()
+        self.assertEqual(remote_for(get_state(alice)), "origin")
+        self.assertIsNone(remote_for(get_state(self.make_repo())))

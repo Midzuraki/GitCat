@@ -34,3 +34,14 @@ class CliTests(GitTestCase):
         code, _, err = self.run_cli("check", str(plain))
         self.assertEqual(code, EXIT_FAILED)
         self.assertIn("git init", err)
+
+    def test_fetch_flag_reveals_remote_changes(self):
+        origin, alice = self.make_synced_pair()
+        bob = self.clone(origin, "bob")
+        self.commit_file(bob, "b.txt")
+        self.git(bob, "push")
+        code, out, _ = self.run_cli("check", str(alice))
+        self.assertEqual(code, EXIT_OK)                       # без fetch ничего не видно
+        code, out, _ = self.run_cli("check", str(alice), "--fetch")
+        self.assertEqual(code, EXIT_PROBLEMS)
+        self.assertIn("git pull", out)
