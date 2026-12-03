@@ -1,15 +1,20 @@
+"""Котик, который лежит прямо на панели задач (поверх её верхней кромки).
+
+Прозрачное окно без рамки поверх всех окон. Клик открывает окно разбора, правая кнопка
+открывает меню, перетаскивание двигает котика вдоль панели задач (положение запоминается).
+"""
+
 from __future__ import annotations
 
-from importlib import resources
-
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication, QPainter, QPixmap
+from PySide6.QtGui import QGuiApplication, QPainter
 from PySide6.QtWidgets import QWidget
 
 from gitcat.ui import prefs
+from gitcat.ui.assets import load_pet_pixmaps
 from gitcat.ui.placement import DEFAULT_OFFSET_RIGHT, Rect, offset_from_x, pet_position
+from gitcat.ui.viewmodel import POSE_FOR_LEVEL
 
-POSE_FOR_LEVEL = {"idle": "sleep", "ok": "sleep", "warning": "alert", "error": "meow"}
 ASSET_SCALE = 2          # файлы нарисованы для экрана 200%: на экране показываем вдвое меньше
 CLICK_SLOP = 4           # сдвиг мыши меньше этого считается кликом, а не перетаскиванием
 
@@ -27,9 +32,7 @@ class PetWidget(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
 
-        assets = resources.files("gitcat") / "assets"
-        self._pixmaps = {name: QPixmap(str(assets / f"pet_{name}.png"))
-                         for name in ("sleep", "alert", "meow")}
+        self._pixmaps = load_pet_pixmaps()
         self.pose = "sleep"
         self._dim = True                     # «жду репозиторий»: полупрозрачный
         self._offset_right = prefs.get_int("pet/offset_right", DEFAULT_OFFSET_RIGHT)

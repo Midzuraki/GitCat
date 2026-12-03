@@ -1,3 +1,5 @@
+"""Консольный запуск: check, serve, hooks (python -m gitcat --help)."""
+
 from __future__ import annotations
 
 import argparse
