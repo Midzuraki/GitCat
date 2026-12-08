@@ -1,3 +1,5 @@
+import multiprocessing
+import subprocess
 import sys
 import winreg
 from gitcat.cli import main
@@ -19,12 +21,31 @@ def _register_autostart() -> None:
         pass
 
 
+def _suppress_console_windows() -> None:
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return
+
+    _orig_popen = subprocess.Popen
+
+    class _SilentPopen(_orig_popen):
+        def __init__(self, *args, **kwargs):
+            kwargs.setdefault("creationflags", 0)
+            kwargs["creationflags"] |= subprocess.CREATE_NO_WINDOW
+            super().__init__(*args, **kwargs)
+
+    subprocess.Popen = _SilentPopen
+
+
 if __name__ == "__main__":
-    if len(sys.argv) == 1:
+    multiprocessing.freeze_support()
+    _suppress_console_windows()
+
+    if len(sys.argv) <= 1:
         _register_autostart()
         try:
             install()
         except Exception:
             pass
-        sys.argv = ["gitcat", "tray"]
+        sys.argv = [sys.argv[0], "tray"]
+
     main()
