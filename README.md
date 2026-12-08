@@ -129,3 +129,9 @@ python -m unittest discover -v -s tests -t
 1. Добавить функцию-правило с декоратором `@rule` в `detector.py`.
 2. Создать `knowledge/<id>.yaml` (поля: id, title, what, why, fix, prevent; подстановки `$branch`, `$remote`...).
 3. Добавить id в `EXPECTED_IDS` в `tests/test_explain.py` и тест с реальным воспроизведением ошибки.
+
+## Комманда для компиляции в `.exe` билд
+
+```bash
+pyinstaller --noconfirm --clean --windowed --onefile --name "GitCat" --paths "src" --add-data "src/gitcat/assets;gitcat/assets" --add-data "src/gitcat/content;gitcat/content" --add-data "src/gitcat/hooks;gitcat/hooks" --add-data "src/gitcat/knowledge;gitcat/knowledge" run.py
+```
